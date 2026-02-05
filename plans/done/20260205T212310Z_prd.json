@@ -4,7 +4,7 @@
   "stories": [
     {
       "story": "Initialize Ralph iOS starter pipeline workflow",
-      "passes": false
+      "passes": true
     }
   ]
 }

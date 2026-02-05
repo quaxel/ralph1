@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "ralph": "node ralph/index.mjs"
+    "ralph": "node ralph/index.mjs",
+    "dashboard": "node ralph/dashboard-server.mjs",
+    "dashboard:text": "node ralph/dashboard-cli.mjs",
+    "dashboard:json": "node ralph/dashboard-cli.mjs --json",
+    "test": "node --test"
   }
 }

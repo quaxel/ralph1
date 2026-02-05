@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ralph Pipeline Dashboard</title>
+    <style>
+      :root {
+        --bg: #0b0f1a;
+        --surface: #121826;
+        --surface-2: #1a2234;
+        --accent: #ff9f1c;
+        --accent-2: #2ec4b6;
+        --text: #f7f6f3;
+        --muted: #9aa4b2;
+        --danger: #ff6b6b;
+        --border: rgba(255, 255, 255, 0.08);
+        --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Avenir Next", "Avenir", "Gill Sans", sans-serif;
+        color: var(--text);
+        background: radial-gradient(circle at 15% 15%, rgba(46, 196, 182, 0.35), transparent 45%),
+          radial-gradient(circle at 80% 10%, rgba(255, 159, 28, 0.25), transparent 40%),
+          var(--bg);
+        min-height: 100vh;
+      }
+
+      header {
+        padding: 32px 6vw 16px 6vw;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: clamp(2rem, 4vw, 3.2rem);
+        letter-spacing: 0.02em;
+      }
+
+      header p {
+        margin: 0;
+        color: var(--muted);
+        max-width: 720px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        background: var(--accent);
+        color: #0b0f1a;
+        border: none;
+        padding: 10px 16px;
+        border-radius: 999px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        box-shadow: var(--shadow);
+      }
+
+      button.secondary {
+        background: var(--surface-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      button:hover {
+        transform: translateY(-2px);
+      }
+
+      main {
+        padding: 0 6vw 6vw 6vw;
+        display: grid;
+        gap: 24px;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: var(--shadow);
+        animation: rise 0.6s ease forwards;
+        opacity: 0;
+      }
+
+      .card h3 {
+        margin: 0 0 6px 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .card .value {
+        font-size: 2rem;
+        font-weight: 700;
+      }
+
+      .grid {
+        display: grid;
+        gap: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
+
+      section {
+        background: var(--surface);
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        padding: 18px 20px;
+        box-shadow: var(--shadow);
+      }
+
+      section h2 {
+        margin-top: 0;
+        font-size: 1.1rem;
+      }
+
+      .list {
+        display: grid;
+        gap: 10px;
+        font-size: 0.95rem;
+      }
+
+      .list-item {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--text);
+        margin-right: 8px;
+      }
+
+      .tag.danger {
+        background: rgba(255, 107, 107, 0.25);
+        color: var(--danger);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.9rem;
+      }
+
+      .mono {
+        font-family: "SFMono-Regular", "Menlo", "Consolas", monospace;
+        font-size: 0.85rem;
+      }
+
+      .commands {
+        display: grid;
+        gap: 10px;
+      }
+
+      .command {
+        background: #0d121f;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        padding: 10px;
+      }
+
+      .warning {
+        color: var(--danger);
+        font-weight: 600;
+      }
+
+      @keyframes rise {
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+
+      @media (max-width: 720px) {
+        header {
+          padding: 24px 6vw 12px 6vw;
+        }
+        section {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Ralph Pipeline Dashboard</h1>
+      <p class="muted">
+        Live snapshot of queue, dependencies, done records, and run history. Data is sourced directly
+        from this repo.
+      </p>
+      <div class="actions">
+        <button id="refresh">Refresh</button>
+        <button id="export-overview" class="secondary">Export Overview</button>
+        <button id="export-blocked" class="secondary">Export Blocked</button>
+        <button id="export-done" class="secondary">Export Done</button>
+      </div>
+    </header>
+    <main>
+      <div class="cards">
+        <div class="card" style="animation-delay: 0s">
+          <h3>Eligible</h3>
+          <div class="value" id="eligible-count">0</div>
+        </div>
+        <div class="card" style="animation-delay: 0.1s">
+          <h3>Blocked</h3>
+          <div class="value" id="blocked-count">0</div>
+        </div>
+        <div class="card" style="animation-delay: 0.2s">
+          <h3>Done</h3>
+          <div class="value" id="done-count">0</div>
+        </div>
+        <div class="card" style="animation-delay: 0.3s">
+          <h3>Last Run</h3>
+          <div class="value" id="last-run">-</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <section>
+          <h2>Queue</h2>
+          <div class="list" id="selected-feature"></div>
+          <div class="list" id="queue-list"></div>
+          <p class="muted" id="queue-rule"></p>
+        </section>
+        <section>
+          <h2>Blocked</h2>
+          <div class="list" id="blocked-list"></div>
+        </section>
+      </div>
+
+      <div class="grid">
+        <section>
+          <h2>Done</h2>
+          <table id="done-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>File</th>
+                <th>Done At</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section>
+          <h2>Timeline</h2>
+          <div class="list" id="timeline-list"></div>
+        </section>
+      </div>
+
+      <div class="grid">
+        <section>
+          <h2>Files</h2>
+          <div class="list">
+            <div class="list-item">
+              <div class="muted">Current Prompt</div>
+              <div class="mono" id="prompt-summary">-</div>
+            </div>
+            <div class="list-item">
+              <div class="muted">Stop Report</div>
+              <div class="mono" id="stop-summary">-</div>
+            </div>
+            <div class="list-item">
+              <div class="muted">Agents</div>
+              <div class="mono" id="agents-summary">-</div>
+            </div>
+            <div class="list-item">
+              <div class="muted">Selected Agent Match</div>
+              <div class="mono" id="selected-agent">-</div>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Ops</h2>
+          <div class="commands">
+            <div class="command mono" id="cmd-run-1"></div>
+            <div class="command mono" id="cmd-run-3"></div>
+            <div class="list-item">
+              <div class="muted">Warnings</div>
+              <div id="warnings"></div>
+            </div>
+            <div class="list-item">
+              <div class="muted">Errors</div>
+              <div id="errors" class="mono"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const POLL_MS = 10000;
+      const SSE_BASE_BACKOFF_MS = 1000;
+      const SSE_MAX_BACKOFF_MS = 30000;
+
+      const elements = {
+        eligible: document.getElementById("eligible-count"),
+        blocked: document.getElementById("blocked-count"),
+        done: document.getElementById("done-count"),
+        lastRun: document.getElementById("last-run"),
+        queueList: document.getElementById("queue-list"),
+        queueRule: document.getElementById("queue-rule"),
+        selectedFeature: document.getElementById("selected-feature"),
+        blockedList: document.getElementById("blocked-list"),
+        doneTableBody: document.querySelector("#done-table tbody"),
+        timelineList: document.getElementById("timeline-list"),
+        promptSummary: document.getElementById("prompt-summary"),
+        stopSummary: document.getElementById("stop-summary"),
+        agentsSummary: document.getElementById("agents-summary"),
+        selectedAgent: document.getElementById("selected-agent"),
+        cmdRun1: document.getElementById("cmd-run-1"),
+        cmdRun3: document.getElementById("cmd-run-3"),
+        warnings: document.getElementById("warnings"),
+        errors: document.getElementById("errors")
+      };
+
+      const liveState = {
+        pollTimer: null,
+        sseSource: null,
+        sseRetryTimer: null,
+        sseAttempt: 0
+      };
+
+      function tag(label, className) {
+        const span = document.createElement("span");
+        span.className = "tag " + (className || "");
+        span.textContent = label;
+        return span;
+      }
+
+      function renderQueue(queue) {
+        elements.queueList.innerHTML = "";
+        elements.selectedFeature.innerHTML = "";
+        if (queue.selected) {
+          const item = document.createElement("div");
+          item.className = "list-item";
+          item.innerHTML =
+            "<strong>Selected:</strong> " +
+            queue.selected.featureName +
+            " (" +
+            queue.selected.fileName +
+            ")<br/>" +
+            "<span class='muted'>priority: " +
+            queue.selected.featurePriority +
+            " | pending: " +
+            queue.selected.pendingStoryCount +
+            " | depends_on: " +
+            (queue.selected.dependsOn.join(", ") || "(none)") +
+            "</span>";
+          elements.selectedFeature.appendChild(item);
+        }
+        if (!queue.eligible.length) {
+          elements.queueList.innerHTML = '<div class="list-item muted">(none)</div>';
+          return;
+        }
+        queue.eligible.forEach((feature) => {
+          const item = document.createElement("div");
+          item.className = "list-item";
+          item.appendChild(tag("priority " + feature.featurePriority));
+          const text = document.createElement("span");
+          text.textContent =
+            feature.featureName +
+            " (" +
+            feature.fileName +
+            ") pending=" +
+            feature.pendingStoryCount;
+          item.appendChild(text);
+          elements.queueList.appendChild(item);
+        });
+        elements.queueRule.textContent = queue.rule;
+      }
+
+      function renderBlocked(blocked) {
+        elements.blockedList.innerHTML = "";
+        if (!blocked.items.length) {
+          elements.blockedList.innerHTML = '<div class="list-item muted">(none)</div>';
+          return;
+        }
+        blocked.items.forEach((item) => {
+          const node = document.createElement("div");
+          node.className = "list-item";
+          node.innerHTML =
+            "<strong>" +
+            item.featureName +
+            "</strong> (" +
+            item.fileName +
+            ")<br/>" +
+            "<span class='muted'>depends_on: " +
+            (item.dependsOn.join(", ") || "(none)") +
+            "</span><br/>" +
+            "<span class='warning'>missing: " +
+            (item.missing.join(", ") || "(none)") +
+            "</span><br/>" +
+            "<span class='warning'>not done: " +
+            (item.notDone.join(", ") || "(none)") +
+            "</span>";
+          elements.blockedList.appendChild(node);
+        });
+      }
+
+      function renderDone(done) {
+        elements.doneTableBody.innerHTML = "";
+        if (!done.items.length) {
+          const row = document.createElement("tr");
+          row.innerHTML = "<td colspan='3' class='muted'>(none)</td>";
+          elements.doneTableBody.appendChild(row);
+          return;
+        }
+        done.items.forEach((item) => {
+          const row = document.createElement("tr");
+          row.innerHTML =
+            "<td>" +
+            item.done_feature_name +
+            "</td><td>" +
+            item.original_filename +
+            "</td><td>" +
+            (item.done_at || "-") +
+            "</td>";
+          elements.doneTableBody.appendChild(row);
+        });
+      }
+
+      function renderTimeline(timeline) {
+        elements.timelineList.innerHTML = "";
+        if (!timeline.items.length) {
+          elements.timelineList.innerHTML = '<div class="list-item muted">(none)</div>';
+          return;
+        }
+        timeline.items.forEach((item) => {
+          const node = document.createElement("div");
+          node.className = "list-item";
+          node.innerHTML =
+            "<span class='tag'>" +
+            item.type +
+            "</span>" +
+            item.timestamp +
+            "<br/><span class='muted'>" +
+            item.message +
+            "</span>";
+          elements.timelineList.appendChild(node);
+        });
+      }
+
+      function renderFiles(files) {
+        elements.promptSummary.textContent = files.currentPromptSummary || "(empty)";
+        elements.stopSummary.textContent = files.stopReportSummary || "(none)";
+        if (!files.agents.length) {
+          elements.agentsSummary.textContent = "(none)";
+        } else {
+          elements.agentsSummary.textContent = files.agents
+            .map((agent) => agent.name + " @ " + agent.updatedAt)
+            .join(" | ");
+        }
+        if (files.selectedAgent) {
+          elements.selectedAgent.textContent =
+            files.selectedAgent.name + " @ " + files.selectedAgent.updatedAt;
+        } else {
+          elements.selectedAgent.textContent = "(none)";
+        }
+
+        const rootDir = files.rootDir || "";
+        const base = rootDir ? "cd " + rootDir + " && " : "";
+        elements.cmdRun1.textContent = base + "MAX_ITERATIONS=1 npm run ralph";
+        elements.cmdRun3.textContent = base + "MAX_ITERATIONS=3 npm run ralph";
+      }
+
+      function renderWarnings(warnings) {
+        if (!warnings.length) {
+          elements.warnings.textContent = "none";
+          return;
+        }
+        elements.warnings.textContent = warnings.join(", ");
+      }
+
+      function renderErrors(errors) {
+        if (!errors.length) {
+          elements.errors.textContent = "none";
+          return;
+        }
+        elements.errors.textContent = errors.map((item) => item.file + ": " + item.message).join(" | ");
+      }
+
+      function renderSnapshot(payload) {
+        const errors = Array.isArray(payload.errors) ? payload.errors : [];
+        elements.eligible.textContent = payload.overview.eligibleCount;
+        elements.blocked.textContent = payload.overview.blockedCount;
+        elements.done.textContent = payload.overview.doneCount;
+        elements.lastRun.textContent = payload.overview.lastRunAt || "-";
+        renderWarnings(payload.overview.warnings || []);
+        renderQueue(payload.queue);
+        renderBlocked(payload.blocked);
+        renderDone(payload.done);
+        renderTimeline(payload.timeline);
+        renderFiles(payload.files);
+        renderErrors(errors);
+      }
+
+      async function loadData() {
+        const [overview, queue, blocked, done, timeline, files, errorPayload] = await Promise.all([
+          fetch("/api/pipeline/overview").then((r) => r.json()),
+          fetch("/api/pipeline/queue").then((r) => r.json()),
+          fetch("/api/pipeline/blocked").then((r) => r.json()),
+          fetch("/api/pipeline/done").then((r) => r.json()),
+          fetch("/api/pipeline/timeline").then((r) => r.json()),
+          fetch("/api/pipeline/files").then((r) => r.json()),
+          fetch("/api/pipeline/errors").then((r) => r.json())
+        ]);
+        renderSnapshot({
+          overview,
+          queue,
+          blocked,
+          done,
+          timeline,
+          files,
+          errors: Array.isArray(errorPayload.errors) ? errorPayload.errors : []
+        });
+      }
+
+      function setupExportButtons() {
+        document.getElementById("export-overview").onclick = () => {
+          window.open("/api/pipeline/export?type=overview", "_blank");
+        };
+        document.getElementById("export-blocked").onclick = () => {
+          window.open("/api/pipeline/export?type=blocked", "_blank");
+        };
+        document.getElementById("export-done").onclick = () => {
+          window.open("/api/pipeline/export?type=done", "_blank");
+        };
+      }
+
+      function startPolling() {
+        if (liveState.pollTimer) {
+          return;
+        }
+        liveState.pollTimer = setInterval(() => {
+          loadData().catch(() => {});
+        }, POLL_MS);
+      }
+
+      function stopPolling() {
+        if (!liveState.pollTimer) {
+          return;
+        }
+        clearInterval(liveState.pollTimer);
+        liveState.pollTimer = null;
+      }
+
+      function closeSSE() {
+        if (liveState.sseSource) {
+          liveState.sseSource.close();
+          liveState.sseSource = null;
+        }
+      }
+
+      function scheduleSSEReconnect() {
+        if (liveState.sseRetryTimer) {
+          clearTimeout(liveState.sseRetryTimer);
+        }
+        const exponent = Math.min(liveState.sseAttempt, 5);
+        const delay = Math.min(SSE_MAX_BACKOFF_MS, SSE_BASE_BACKOFF_MS * Math.pow(2, exponent));
+        liveState.sseRetryTimer = setTimeout(connectSSE, delay);
+      }
+
+      function connectSSE() {
+        closeSSE();
+        liveState.sseSource = new EventSource("/api/pipeline/stream");
+
+        liveState.sseSource.onopen = () => {
+          liveState.sseAttempt = 0;
+        };
+
+        liveState.sseSource.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            renderSnapshot(payload);
+          } catch {
+            // Ignore malformed SSE payloads and keep the stream alive.
+          }
+        };
+
+        liveState.sseSource.onerror = () => {
+          closeSSE();
+          liveState.sseAttempt += 1;
+          scheduleSSEReconnect();
+        };
+      }
+
+      function trySSE() {
+        if (!window.EventSource) {
+          return false;
+        }
+        stopPolling();
+        connectSSE();
+        return true;
+      }
+
+      document.getElementById("refresh").onclick = () => {
+        loadData().catch(() => {});
+      };
+
+      setupExportButtons();
+      loadData().catch(() => {});
+      if (!trySSE()) {
+        startPolling();
+      }
+
+      window.addEventListener("beforeunload", () => {
+        closeSSE();
+        if (liveState.sseRetryTimer) {
+          clearTimeout(liveState.sseRetryTimer);
+          liveState.sseRetryTimer = null;
+        }
+        stopPolling();
+      });
+    </script>
+  </body>
+</html>

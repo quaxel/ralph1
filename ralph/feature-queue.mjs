@@ -5,6 +5,12 @@ import {
   getDoneFeatureReferences,
   writeDoneIndex
 } from "./done-index.mjs";
+import {
+  buildFeatureRecord,
+  buildLookups,
+  compareEligible,
+  resolveDependency
+} from "./pipeline-core.mjs";
 
 const PLANS_DIR = "plans";
 const BACKLOG_DIR = path.join(PLANS_DIR, "backlog");
@@ -13,30 +19,6 @@ const DONE_DIR = path.join(PLANS_DIR, "done");
 const DONE_INDEX_FILE = path.join(DONE_DIR, "index.json");
 const STOP_REPORT_FILE = "STOP_REPORT.md";
 const PROGRESS_FILE = "progress.txt";
-
-function normalizeText(value) {
-  if (typeof value !== "string") {
-    return "";
-  }
-  return value.trim().toLowerCase();
-}
-
-function normalizeReference(value) {
-  const text = normalizeText(value);
-  if (!text) {
-    return "";
-  }
-  return text.endsWith(".json") ? text.slice(0, -5) : text;
-}
-
-function normalizeFileReference(value) {
-  const text = normalizeText(value);
-  if (!text) {
-    return "";
-  }
-  const base = path.basename(text);
-  return base.endsWith(".json") ? base.slice(0, -5) : base;
-}
 
 async function fileExists(filePath) {
   try {
@@ -47,65 +29,21 @@ async function fileExists(filePath) {
   }
 }
 
-async function readJsonFile(filePath) {
-  const raw = await fs.readFile(filePath, "utf8");
-  return JSON.parse(raw);
+async function readJsonSafely(filePath) {
+  try {
+    const raw = await fs.readFile(filePath, "utf8");
+    return { data: JSON.parse(raw), error: null };
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return { data: null, error: null };
+    }
+    return { data: null, error };
+  }
 }
 
 async function writeFile(filePath, content) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, content, "utf8");
-}
-
-function getStories(featureData) {
-  if (!featureData || typeof featureData !== "object") {
-    return [];
-  }
-  return Array.isArray(featureData.stories) ? featureData.stories : [];
-}
-
-function isStoryPending(story) {
-  if (!story || typeof story !== "object") {
-    return true;
-  }
-  if (story.done === true || story.passes === true) {
-    return false;
-  }
-  if (story.done === false || story.passes === false) {
-    return true;
-  }
-  return true;
-}
-
-function getPendingStories(featureData) {
-  return getStories(featureData).filter(isStoryPending);
-}
-
-function getDependsOn(featureData) {
-  if (!featureData || typeof featureData !== "object") {
-    return [];
-  }
-  if (!Array.isArray(featureData.depends_on)) {
-    return [];
-  }
-  return featureData.depends_on
-    .filter((item) => typeof item === "string")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
-function getFeatureName(featureData, fallbackName) {
-  if (featureData && typeof featureData.feature === "string" && featureData.feature.trim()) {
-    return featureData.feature.trim();
-  }
-  return fallbackName;
-}
-
-function getFeaturePriority(featureData, isPrdFeature) {
-  if (featureData && Number.isInteger(featureData.feature_priority)) {
-    return featureData.feature_priority;
-  }
-  return isPrdFeature ? -1 : 0;
 }
 
 function timestampForFilename(date = new Date()) {
@@ -174,32 +112,7 @@ async function archiveCompletedFeature(rootDir, featureRecord) {
   return targetPath;
 }
 
-function resolveDependency(dep, lookups) {
-  const normalizedDep = normalizeReference(dep);
-  const normalizedDepFile = normalizeFileReference(dep);
-
-  if (
-    (normalizedDep && lookups.doneReferences.has(normalizedDep)) ||
-    (normalizedDepFile && lookups.doneReferences.has(normalizedDepFile))
-  ) {
-    return { status: "satisfied" };
-  }
-
-  const activeMatch =
-    lookups.activeByFeatureName.get(normalizedDep) ||
-    lookups.activeByFileName.get(normalizedDepFile);
-
-  if (activeMatch) {
-    return {
-      status: "not_done",
-      reason: `${activeMatch.featureName} (${activeMatch.fileName})`
-    };
-  }
-
-  return { status: "missing" };
-}
-
-function formatBlockedSummary(blockedFeatures) {
+function formatBlockedSummary(blockedFeatures, parseErrors = []) {
   const generatedAt = new Date().toISOString();
   const lines = [];
   lines.push("# STOP REPORT");
@@ -219,6 +132,14 @@ function formatBlockedSummary(blockedFeatures) {
     lines.push(`  not done yet: ${notDoneText}`);
   }
 
+  if (parseErrors.length > 0) {
+    lines.push("");
+    lines.push("## Parse errors (ignored)");
+    for (const error of parseErrors) {
+      lines.push(`- ${error.file}: ${error.message}`);
+    }
+  }
+
   return lines.join("\n");
 }
 
@@ -228,52 +149,6 @@ export async function appendProgress(rootDir, summary) {
   await fs.appendFile(progressPath, stampedSummary, "utf8");
 }
 
-function toFeatureRecord(rootDir, filePath, featureData) {
-  const fileName = path.basename(filePath);
-  const fileStem = path.basename(filePath, ".json");
-  const relativePath = path.relative(rootDir, filePath).split(path.sep).join("/");
-  const isPrdFeature = relativePath === PRD_FILE;
-  const featureName = getFeatureName(featureData, fileStem);
-  const pendingStories = getPendingStories(featureData);
-  const dependsOn = getDependsOn(featureData);
-
-  return {
-    filePath,
-    relativePath,
-    fileName,
-    fileStem,
-    featureName,
-    featureData,
-    dependsOn,
-    pendingStories,
-    pendingStoryCount: pendingStories.length,
-    featurePriority: getFeaturePriority(featureData, isPrdFeature),
-    markedDone: featureData?.done === true
-  };
-}
-
-function buildLookups(activeFeatures, doneReferences) {
-  const activeByFeatureName = new Map();
-  const activeByFileName = new Map();
-  for (const feature of activeFeatures) {
-    activeByFeatureName.set(normalizeReference(feature.featureName), feature);
-    activeByFileName.set(normalizeFileReference(feature.fileName), feature);
-    activeByFileName.set(normalizeFileReference(feature.fileStem), feature);
-  }
-  return {
-    activeByFeatureName,
-    activeByFileName,
-    doneReferences
-  };
-}
-
-function compareEligible(a, b) {
-  if (a.featurePriority !== b.featurePriority) {
-    return b.featurePriority - a.featurePriority;
-  }
-  return a.fileName.localeCompare(b.fileName);
-}
-
 export async function selectNextFeature(options = {}) {
   const rootDir = options.rootDir ?? process.cwd();
   await fs.mkdir(path.join(rootDir, PLANS_DIR), { recursive: true });
@@ -281,14 +156,29 @@ export async function selectNextFeature(options = {}) {
   await ensureDoneIndexExists(rootDir);
 
   const candidates = await listCandidateFiles(rootDir);
+  const parseErrors = [];
   const activePendingFeatures = [];
   const archivedFeatures = [];
 
   for (const candidatePath of candidates) {
-    const payload = await readJsonFile(candidatePath);
-    const feature = toFeatureRecord(rootDir, candidatePath, payload);
-    const isCompleted = feature.markedDone || feature.pendingStoryCount === 0;
-    if (isCompleted) {
+    const relativeFile = path.relative(rootDir, candidatePath).split(path.sep).join("/");
+    const { data, error } = await readJsonSafely(candidatePath);
+
+    if (error) {
+      parseErrors.push({ file: relativeFile, message: error.message });
+      continue;
+    }
+    if (!data || typeof data !== "object") {
+      parseErrors.push({ file: relativeFile, message: "Invalid feature payload." });
+      continue;
+    }
+
+    const feature = buildFeatureRecord({
+      rootDir,
+      filePath: candidatePath,
+      featureData: data
+    });
+    if (feature.isDone) {
       const donePath = await archiveCompletedFeature(rootDir, feature);
       archivedFeatures.push({
         featureName: feature.featureName,
@@ -351,12 +241,13 @@ export async function selectNextFeature(options = {}) {
         eligibleCount: eligible.length,
         blockedCount: blocked.length,
         archivedCount: archivedFeatures.length
-      }
+      },
+      parseErrors
     };
   }
 
   if (blocked.length > 0) {
-    const report = formatBlockedSummary(blocked);
+    const report = formatBlockedSummary(blocked, parseErrors);
     const reportPath = path.join(rootDir, STOP_REPORT_FILE);
     await writeFile(reportPath, `${report}\n`);
     await appendProgress(
@@ -366,13 +257,15 @@ export async function selectNextFeature(options = {}) {
     return {
       status: "stop",
       reportPath,
-      blocked
+      blocked,
+      parseErrors
     };
   }
 
   await appendProgress(rootDir, "No pending features remain.");
   return {
     status: "idle",
-    archivedFeatures
+    archivedFeatures,
+    parseErrors
   };
 }

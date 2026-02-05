@@ -15,11 +15,24 @@ function readMaxIterations() {
   return parsed;
 }
 
+function formatParseErrorSummary(parseErrors = []) {
+  if (!Array.isArray(parseErrors) || parseErrors.length === 0) {
+    return "";
+  }
+  return parseErrors.map((item) => `${item.file}: ${item.message}`).join(" | ");
+}
+
 async function runPipeline(rootDir) {
   const maxIterations = readMaxIterations();
 
   for (let iteration = 1; iteration <= maxIterations; iteration += 1) {
     const result = await selectNextFeature({ rootDir });
+    if (Array.isArray(result.parseErrors) && result.parseErrors.length > 0) {
+      await appendProgress(
+        rootDir,
+        `Iteration ${iteration}: skipped invalid plan file(s): ${formatParseErrorSummary(result.parseErrors)}`
+      );
+    }
 
     if (result.status === "run") {
       const prompt = buildCodexPrompt(result.selection);
