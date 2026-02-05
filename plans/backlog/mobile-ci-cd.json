@@ -1,0 +1,29 @@
+{
+  "feature": "Mobile CI CD",
+  "feature_priority": 70,
+  "depends_on": [
+    "Mobile Foundation"
+  ],
+  "stories": [
+    {
+      "id": "MOB-CICD-001",
+      "story": "CI pipeline'inda lint, test ve build adimlarini calistir.",
+      "acceptance_criteria": [
+        "Pull request acildiginda otomatik quality check kosar.",
+        "Basarisiz adimlar net logla raporlanir.",
+        "CI cache ayarlariyla sure optimize edilir."
+      ],
+      "passes": false
+    },
+    {
+      "id": "MOB-CICD-002",
+      "story": "Staging dagitimi icin otomatik release akisi tanimla.",
+      "acceptance_criteria": [
+        "Tag veya branch bazli tetikleme kuralı bulunur.",
+        "Dagitim artefaktlari surum bilgisiyle saklanir.",
+        "Secret'lar CI secret store uzerinden yonetilir."
+      ],
+      "passes": false
+    }
+  ]
+}

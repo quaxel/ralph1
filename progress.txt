@@ -1,3 +1,0 @@
-[2026-02-05T21:08:50.207Z] Iteration 1: selected feature Foundation (prd.json); agents file: plans/agents/foundation/AGENTS.md.
-[2026-02-05T21:22:51.045Z] Iteration 1: selected feature Foundation (prd.json); agents file: plans/agents/foundation/AGENTS.md.
-[2026-02-05T21:23:10.139Z] Iteration 1: selected feature Dashboard (dashboard.json); agents file: plans/agents/dashboard/AGENTS.md.

@@ -1,0 +1,30 @@
+{
+  "feature": "Mobile Navigation",
+  "feature_priority": 88,
+  "depends_on": [
+    "Mobile Foundation",
+    "Mobile Design System"
+  ],
+  "stories": [
+    {
+      "id": "MOB-NAV-001",
+      "story": "Stack + tab tabanli navigation mimarisini kur.",
+      "acceptance_criteria": [
+        "Auth ve App akislari ayri navigation stackleriyle calisir.",
+        "Deep link route map'i tanimli olur.",
+        "Navigation guard'lari ile yetkisiz ekran gecisleri engellenir."
+      ],
+      "passes": false
+    },
+    {
+      "id": "MOB-NAV-002",
+      "story": "Screen-level analytics event baglantisini navigation'a entegre et.",
+      "acceptance_criteria": [
+        "Ekran degisimlerinde event tetiklenir.",
+        "Event payload'i screen name + timestamp icerir.",
+        "Analytics baglantisi dev ortaminda kapatilabilir olur."
+      ],
+      "passes": false
+    }
+  ]
+}

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "ralph": "node ralph/index.mjs",
+    "autopilot": "node ralph/autopilot.mjs",
+    "autopilot:3": "AUTOPILOT_ITERATIONS=3 node ralph/autopilot.mjs",
     "dashboard": "node ralph/dashboard-server.mjs",
     "dashboard:text": "node ralph/dashboard-cli.mjs",
     "dashboard:json": "node ralph/dashboard-cli.mjs --json",

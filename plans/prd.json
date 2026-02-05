@@ -1,0 +1,36 @@
+{
+  "feature": "Mobile Foundation",
+  "feature_priority": 100,
+  "stories": [
+    {
+      "id": "MOB-FOUND-001",
+      "story": "React Native (Expo + TypeScript) tabanli mobil uygulama iskeletini kur.",
+      "acceptance_criteria": [
+        "Proje `app/`, `src/`, `assets/` yapisiyla duzenli bir klasor mimarisine sahip olur.",
+        "TypeScript strict ayarlari acik olur ve ilk build hatasiz calisir.",
+        "Gelisim ortami icin README adimlari net sekilde yazilir."
+      ],
+      "passes": false
+    },
+    {
+      "id": "MOB-FOUND-002",
+      "story": "Ortak app config altyapisini olustur.",
+      "acceptance_criteria": [
+        "Environment bazli config yapisi tanimlanir (dev/staging/prod).",
+        "API base URL, feature flag ve analytics anahtarlarini yoneten tek config modulu bulunur.",
+        "Config yoksa fail-safe default davranis tanimlanir."
+      ],
+      "passes": false
+    },
+    {
+      "id": "MOB-FOUND-003",
+      "story": "Temel kalite araclarini ekle (lint, format, test).",
+      "acceptance_criteria": [
+        "ESLint, Prettier ve unit test altyapisi calisir halde olur.",
+        "Tek komutla lint + test smoke check yapilabilir.",
+        "CI'da kullanilacak script adlari package.json icinde tanimli olur."
+      ],
+      "passes": false
+    }
+  ]
+}
