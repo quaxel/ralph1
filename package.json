@@ -1,0 +1,9 @@
+{
+  "name": "ralph-ios-starter-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ralph": "node ralph/index.mjs"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "feature": "Foundation",
+  "feature_priority": 10,
+  "stories": [
+    {
+      "story": "Initialize Ralph iOS starter pipeline workflow",
+      "passes": false
+    }
+  ]
+}
