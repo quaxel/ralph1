@@ -201,6 +201,57 @@
         font-weight: 600;
       }
 
+      .form-input,
+      .form-area {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: #0d121f;
+        color: var(--text);
+        padding: 10px 12px;
+        font: inherit;
+      }
+
+      .form-area {
+        min-height: 120px;
+        resize: vertical;
+      }
+
+      .inline-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        padding: 4px 10px;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      .status-pill.running {
+        color: var(--accent-2);
+      }
+
+      .status-pill.failed {
+        color: var(--danger);
+      }
+
+      .job-logs {
+        max-height: 220px;
+        overflow: auto;
+        background: #0d121f;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px;
+        white-space: pre-wrap;
+      }
+
       @keyframes rise {
         to {
           transform: translateY(0);
@@ -322,11 +373,49 @@
             </div>
           </div>
         </section>
+        <section>
+          <h2>New Project</h2>
+          <div class="list">
+            <div class="list-item">
+              <div class="muted">App Name (optional)</div>
+              <input id="project-app-name" class="form-input" type="text" placeholder="Weather Genie" />
+            </div>
+            <div class="list-item">
+              <div class="muted">Project Brief</div>
+              <textarea
+                id="project-brief"
+                class="form-area"
+                placeholder="Describe your app in detail: audience, core flows, offline needs, integrations, constraints..."
+              ></textarea>
+            </div>
+            <div class="list-item">
+              <div class="inline-actions">
+                <label class="muted" for="project-iterations">Iterations</label>
+                <input id="project-iterations" class="form-input mono" type="number" min="1" max="20" value="1" style="width: 90px" />
+                <label class="muted">
+                  <input id="project-dry-run" type="checkbox" />
+                  Dry run
+                </label>
+                <label class="muted">
+                  <input id="project-verify" type="checkbox" checked />
+                  Verify
+                </label>
+              </div>
+            </div>
+            <div class="inline-actions">
+              <button id="start-project">Start Project</button>
+              <span class="status-pill" id="project-job-status">idle</span>
+            </div>
+            <div class="list-item mono" id="project-job-meta">No active job</div>
+            <div class="job-logs mono" id="project-job-logs">(no logs)</div>
+          </div>
+        </section>
       </div>
     </main>
 
     <script>
       const POLL_MS = 10000;
+      const PROJECT_JOB_POLL_MS = 4000;
       const SSE_BASE_BACKOFF_MS = 1000;
       const SSE_MAX_BACKOFF_MS = 30000;
 
@@ -348,14 +437,25 @@
         cmdRun1: document.getElementById("cmd-run-1"),
         cmdRun3: document.getElementById("cmd-run-3"),
         warnings: document.getElementById("warnings"),
-        errors: document.getElementById("errors")
+        errors: document.getElementById("errors"),
+        projectAppName: document.getElementById("project-app-name"),
+        projectBrief: document.getElementById("project-brief"),
+        projectIterations: document.getElementById("project-iterations"),
+        projectDryRun: document.getElementById("project-dry-run"),
+        projectVerify: document.getElementById("project-verify"),
+        projectStartButton: document.getElementById("start-project"),
+        projectJobStatus: document.getElementById("project-job-status"),
+        projectJobMeta: document.getElementById("project-job-meta"),
+        projectJobLogs: document.getElementById("project-job-logs")
       };
 
       const liveState = {
         pollTimer: null,
         sseSource: null,
         sseRetryTimer: null,
-        sseAttempt: 0
+        sseAttempt: 0,
+        projectPollTimer: null,
+        currentProjectJobId: ""
       };
 
       function tag(label, className) {
@@ -363,6 +463,16 @@
         span.className = "tag " + (className || "");
         span.textContent = label;
         return span;
+      }
+
+      async function requestJson(url, options = {}) {
+        const response = await fetch(url, options);
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const message = payload.error || `HTTP ${response.status}`;
+          throw new Error(message);
+        }
+        return payload;
       }
 
       function renderQueue(queue) {
@@ -534,13 +644,13 @@
 
       async function loadData() {
         const [overview, queue, blocked, done, timeline, files, errorPayload] = await Promise.all([
-          fetch("/api/pipeline/overview").then((r) => r.json()),
-          fetch("/api/pipeline/queue").then((r) => r.json()),
-          fetch("/api/pipeline/blocked").then((r) => r.json()),
-          fetch("/api/pipeline/done").then((r) => r.json()),
-          fetch("/api/pipeline/timeline").then((r) => r.json()),
-          fetch("/api/pipeline/files").then((r) => r.json()),
-          fetch("/api/pipeline/errors").then((r) => r.json())
+          requestJson("/api/pipeline/overview"),
+          requestJson("/api/pipeline/queue"),
+          requestJson("/api/pipeline/blocked"),
+          requestJson("/api/pipeline/done"),
+          requestJson("/api/pipeline/timeline"),
+          requestJson("/api/pipeline/files"),
+          requestJson("/api/pipeline/errors")
         ]);
         renderSnapshot({
           overview,
@@ -565,6 +675,131 @@
         };
       }
 
+      function setProjectStatus(statusText, className) {
+        elements.projectJobStatus.textContent = statusText;
+        elements.projectJobStatus.className = "status-pill";
+        if (className) {
+          elements.projectJobStatus.classList.add(className);
+        }
+      }
+
+      function renderProjectJobDetails(job, logs) {
+        if (!job) {
+          setProjectStatus("idle");
+          elements.projectJobMeta.textContent = "No active job";
+          elements.projectJobLogs.textContent = "(no logs)";
+          return;
+        }
+
+        if (job.status === "running" || job.status === "queued") {
+          setProjectStatus(job.status, "running");
+        } else if (job.status === "failed") {
+          setProjectStatus(job.status, "failed");
+        } else {
+          setProjectStatus(job.status);
+        }
+
+        const metaParts = [
+          `job=${job.id}`,
+          `app=${job.appName || "(auto)"}`,
+          `iterations=${job.iterations}`,
+          `dryRun=${job.dryRun ? "yes" : "no"}`,
+          `verify=${job.verify ? "yes" : "no"}`,
+          `started=${job.startedAt || "-"}`,
+          `finished=${job.finishedAt || "-"}`
+        ];
+        if (job.error) {
+          metaParts.push(`error=${job.error}`);
+        }
+        elements.projectJobMeta.textContent = metaParts.join(" | ");
+
+        const logLines = Array.isArray(logs) ? logs.slice(-24) : [];
+        elements.projectJobLogs.textContent = logLines.length ? logLines.join("\n") : "(no logs)";
+      }
+
+      async function refreshProjectJobStatus() {
+        const listPayload = await requestJson("/api/pipeline/projects/jobs");
+        if (!liveState.currentProjectJobId) {
+          liveState.currentProjectJobId = listPayload.activeJobId || (listPayload.items[0]?.id || "");
+        }
+
+        if (!liveState.currentProjectJobId) {
+          renderProjectJobDetails(null, []);
+          return;
+        }
+
+        try {
+          const jobPayload = await requestJson(
+            "/api/pipeline/projects/jobs/" + encodeURIComponent(liveState.currentProjectJobId)
+          );
+          renderProjectJobDetails(jobPayload.job, jobPayload.logs);
+        } catch {
+          liveState.currentProjectJobId = "";
+          renderProjectJobDetails(null, []);
+        }
+      }
+
+      async function startProjectFromDashboard() {
+        const brief = elements.projectBrief.value.trim();
+        if (!brief) {
+          renderProjectJobDetails(
+            {
+              id: "-",
+              status: "failed",
+              appName: "",
+              iterations: 1,
+              dryRun: false,
+              verify: true,
+              startedAt: "",
+              finishedAt: "",
+              error: "Brief is required."
+            },
+            []
+          );
+          return;
+        }
+
+        const appName = elements.projectAppName.value.trim();
+        const iterations = Number.parseInt(elements.projectIterations.value, 10);
+        const payload = {
+          brief,
+          appName,
+          iterations: Number.isNaN(iterations) ? 1 : Math.max(1, Math.min(20, iterations)),
+          dryRun: elements.projectDryRun.checked,
+          verify: elements.projectVerify.checked
+        };
+
+        elements.projectStartButton.disabled = true;
+        try {
+          const response = await requestJson("/api/pipeline/projects/start", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payload)
+          });
+          liveState.currentProjectJobId = response.job.id;
+          await refreshProjectJobStatus();
+        } catch (error) {
+          renderProjectJobDetails(
+            {
+              id: "-",
+              status: "failed",
+              appName,
+              iterations: payload.iterations,
+              dryRun: payload.dryRun,
+              verify: payload.verify,
+              startedAt: "",
+              finishedAt: "",
+              error: error.message || "Failed to start project run."
+            },
+            []
+          );
+        } finally {
+          elements.projectStartButton.disabled = false;
+        }
+      }
+
       function startPolling() {
         if (liveState.pollTimer) {
           return;
@@ -580,6 +815,23 @@
         }
         clearInterval(liveState.pollTimer);
         liveState.pollTimer = null;
+      }
+
+      function startProjectPolling() {
+        if (liveState.projectPollTimer) {
+          return;
+        }
+        liveState.projectPollTimer = setInterval(() => {
+          refreshProjectJobStatus().catch(() => {});
+        }, PROJECT_JOB_POLL_MS);
+      }
+
+      function stopProjectPolling() {
+        if (!liveState.projectPollTimer) {
+          return;
+        }
+        clearInterval(liveState.projectPollTimer);
+        liveState.projectPollTimer = null;
       }
 
       function closeSSE() {
@@ -633,10 +885,17 @@
 
       document.getElementById("refresh").onclick = () => {
         loadData().catch(() => {});
+        refreshProjectJobStatus().catch(() => {});
+      };
+
+      elements.projectStartButton.onclick = () => {
+        startProjectFromDashboard().catch(() => {});
       };
 
       setupExportButtons();
       loadData().catch(() => {});
+      refreshProjectJobStatus().catch(() => {});
+      startProjectPolling();
       if (!trySSE()) {
         startPolling();
       }
@@ -648,6 +907,7 @@
           liveState.sseRetryTimer = null;
         }
         stopPolling();
+        stopProjectPolling();
       });
     </script>
   </body>

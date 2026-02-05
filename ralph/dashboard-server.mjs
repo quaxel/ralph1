@@ -1,6 +1,7 @@
 import http from "node:http";
 import path from "node:path";
 import { promises as fs } from "node:fs";
+import { spawn } from "node:child_process";
 import { loadDashboardData } from "./dashboard-data.mjs";
 
 const ROOT_DIR = process.cwd();
@@ -8,12 +9,18 @@ const DEFAULT_PORT = 3210;
 const CACHE_ENABLED = process.env.DASHBOARD_CACHE !== "0";
 const DEBUG_ENABLED = process.env.DASHBOARD_DEBUG === "1";
 const HTML_PATH = path.join(ROOT_DIR, "ralph", "dashboard.html");
+const AUTOPILOT_BRIEF_SCRIPT = path.join(ROOT_DIR, "ralph", "autopilot-brief.mjs");
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_JOB_LOG_LINES = 120;
 
 const cacheState = {
   stamp: "",
   data: null,
   textSummary: ""
 };
+
+const projectJobs = new Map();
+let activeProjectJobId = "";
 
 async function fileExists(filePath) {
   try {
@@ -143,7 +150,297 @@ function sendHtml(res, html, statusCode = 200) {
   res.end(html);
 }
 
+function createHttpError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let receivedBytes = 0;
+
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    receivedBytes += buffer.length;
+    if (receivedBytes > MAX_BODY_BYTES) {
+      throw createHttpError("Request body is too large.", 413);
+    }
+    chunks.push(buffer);
+  }
+
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw createHttpError("Invalid JSON body.", 400);
+  }
+}
+
+function parseBooleanValue(rawValue, fallbackValue) {
+  if (rawValue === undefined || rawValue === null || rawValue === "") {
+    return fallbackValue;
+  }
+
+  if (typeof rawValue === "boolean") {
+    return rawValue;
+  }
+
+  const normalized = String(rawValue).trim().toLowerCase();
+  if (normalized === "true" || normalized === "1" || normalized === "yes") {
+    return true;
+  }
+  if (normalized === "false" || normalized === "0" || normalized === "no") {
+    return false;
+  }
+
+  throw createHttpError("Invalid boolean value.", 400);
+}
+
+function parseIntegerValue(rawValue, fallbackValue, minValue, maxValue) {
+  if (rawValue === undefined || rawValue === null || rawValue === "") {
+    return fallbackValue;
+  }
+
+  const parsed = Number.parseInt(String(rawValue), 10);
+  if (Number.isNaN(parsed)) {
+    throw createHttpError("Invalid integer value.", 400);
+  }
+
+  if (parsed < minValue || parsed > maxValue) {
+    throw createHttpError(`Integer value must be between ${minValue} and ${maxValue}.`, 400);
+  }
+
+  return parsed;
+}
+
+function normalizeStartPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw createHttpError("Request body must be an object.", 400);
+  }
+
+  const brief = typeof payload.brief === "string" ? payload.brief.trim() : "";
+  if (!brief) {
+    throw createHttpError("`brief` is required.", 400);
+  }
+
+  const appName = typeof payload.appName === "string" ? payload.appName.trim() : "";
+  const iterations = parseIntegerValue(payload.iterations, 1, 1, 20);
+  const dryRun = parseBooleanValue(payload.dryRun, false);
+  const verify = parseBooleanValue(payload.verify, true);
+
+  return {
+    brief,
+    appName,
+    iterations,
+    dryRun,
+    verify
+  };
+}
+
+function createJobId() {
+  const timestampPart = Date.now().toString(36);
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `${timestampPart}-${randomPart}`;
+}
+
+function getActiveProjectJob() {
+  if (!activeProjectJobId) {
+    return null;
+  }
+  const job = projectJobs.get(activeProjectJobId);
+  if (!job) {
+    activeProjectJobId = "";
+    return null;
+  }
+  if (job.status !== "queued" && job.status !== "running") {
+    activeProjectJobId = "";
+    return null;
+  }
+  return job;
+}
+
+function appendJobLog(job, message) {
+  if (!message) {
+    return;
+  }
+  job.logs.push(`[${new Date().toISOString()}] ${message}`);
+  if (job.logs.length > MAX_JOB_LOG_LINES) {
+    job.logs.splice(0, job.logs.length - MAX_JOB_LOG_LINES);
+  }
+}
+
+function ingestJobOutput(job, rawText, prefix) {
+  const lines = String(rawText ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    appendJobLog(job, `${prefix}${line}`);
+  }
+}
+
+function toJobSummary(job) {
+  return {
+    id: job.id,
+    status: job.status,
+    createdAt: job.createdAt,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+    appName: job.appName,
+    iterations: job.iterations,
+    dryRun: job.dryRun,
+    verify: job.verify,
+    exitCode: job.exitCode,
+    error: job.error,
+    pid: job.pid
+  };
+}
+
+function buildAutopilotEnv(options) {
+  const env = {
+    ...process.env,
+    AUTOPILOT_ITERATIONS: String(options.iterations),
+    AUTOPILOT_DRY_RUN: options.dryRun ? "1" : "0",
+    AUTOPILOT_VERIFY: options.verify ? "1" : "0"
+  };
+
+  if (options.appName) {
+    env.AUTOPILOT_APP_NAME = options.appName;
+  }
+
+  return env;
+}
+
+function startProjectJob(options) {
+  const activeJob = getActiveProjectJob();
+  if (activeJob) {
+    throw createHttpError(`Another project run is active (job: ${activeJob.id}).`, 409);
+  }
+
+  const job = {
+    id: createJobId(),
+    status: "queued",
+    createdAt: new Date().toISOString(),
+    startedAt: "",
+    finishedAt: "",
+    appName: options.appName || "",
+    iterations: options.iterations,
+    dryRun: options.dryRun,
+    verify: options.verify,
+    brief: options.brief,
+    exitCode: null,
+    error: "",
+    pid: null,
+    logs: []
+  };
+
+  projectJobs.set(job.id, job);
+  activeProjectJobId = job.id;
+
+  const child = spawn(process.execPath, [AUTOPILOT_BRIEF_SCRIPT, options.brief], {
+    cwd: ROOT_DIR,
+    env: buildAutopilotEnv(options),
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  job.status = "running";
+  job.startedAt = new Date().toISOString();
+  job.pid = child.pid ?? null;
+  appendJobLog(job, `[job] started with pid=${job.pid || "unknown"}`);
+
+  child.stdout.on("data", (chunk) => {
+    ingestJobOutput(job, chunk.toString("utf8"), "[stdout] ");
+  });
+
+  child.stderr.on("data", (chunk) => {
+    ingestJobOutput(job, chunk.toString("utf8"), "[stderr] ");
+  });
+
+  child.on("error", (error) => {
+    job.status = "failed";
+    job.error = error.message || String(error);
+    job.finishedAt = new Date().toISOString();
+    job.exitCode = -1;
+    appendJobLog(job, `[job] error: ${job.error}`);
+    if (activeProjectJobId === job.id) {
+      activeProjectJobId = "";
+    }
+  });
+
+  child.on("exit", (code) => {
+    job.exitCode = code;
+    job.finishedAt = new Date().toISOString();
+    if (code === 0) {
+      job.status = "completed";
+      appendJobLog(job, "[job] completed successfully");
+    } else {
+      job.status = "failed";
+      job.error = `Process exited with code ${code}`;
+      appendJobLog(job, `[job] failed with exit code ${code}`);
+    }
+
+    if (activeProjectJobId === job.id) {
+      activeProjectJobId = "";
+    }
+  });
+
+  return job;
+}
+
 async function handleApi(req, res, url) {
+  if (url.pathname === "/api/pipeline/projects/start") {
+    if (req.method !== "POST") {
+      return sendJson(res, { error: "Method not allowed" }, 405);
+    }
+
+    const payload = await readJsonBody(req);
+    const options = normalizeStartPayload(payload);
+    const job = startProjectJob(options);
+    return sendJson(res, { job: toJobSummary(job) }, 202);
+  }
+
+  if (url.pathname === "/api/pipeline/projects/jobs") {
+    if (req.method !== "GET") {
+      return sendJson(res, { error: "Method not allowed" }, 405);
+    }
+
+    const items = [...projectJobs.values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(toJobSummary);
+
+    return sendJson(res, {
+      activeJobId: getActiveProjectJob()?.id || null,
+      items
+    });
+  }
+
+  if (url.pathname.startsWith("/api/pipeline/projects/jobs/")) {
+    if (req.method !== "GET") {
+      return sendJson(res, { error: "Method not allowed" }, 405);
+    }
+
+    const rawId = url.pathname.slice("/api/pipeline/projects/jobs/".length);
+    const jobId = decodeURIComponent(rawId || "").trim();
+    if (!jobId) {
+      return sendJson(res, { error: "Invalid job id" }, 400);
+    }
+
+    const job = projectJobs.get(jobId);
+    if (!job) {
+      return sendJson(res, { error: "Job not found" }, 404);
+    }
+
+    return sendJson(res, {
+      job: toJobSummary(job),
+      logs: job.logs
+    });
+  }
+
   const { data, textSummary } = await getDashboardData();
 
   if (url.pathname === "/api/pipeline/overview") {
@@ -222,7 +519,7 @@ async function main() {
       try {
         await handleApi(req, res, url);
       } catch (error) {
-        sendJson(res, { error: error.message || "Server error" }, 500);
+        sendJson(res, { error: error.message || "Server error" }, error.statusCode || 500);
       }
       return;
     }

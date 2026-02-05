@@ -48,6 +48,9 @@ npm run dashboard:json
 - `GET /api/pipeline/errors`
 - `GET /api/pipeline/export?type=overview|blocked|done`
 - `GET /api/pipeline/stream` (SSE)
+- `POST /api/pipeline/projects/start` (start prompt-first project run from dashboard)
+- `GET /api/pipeline/projects/jobs` (list project run jobs)
+- `GET /api/pipeline/projects/jobs/:id` (project run job details + logs)
 
 ## Health warnings
 
@@ -65,5 +68,5 @@ npm run dashboard:text -- --write-warnings
 
 ## Notes
 
-- Endpoints are read-only and never modify repository files.
+- Pipeline data endpoints are read-only; project start endpoint triggers autopilot execution.
 - Cache is based on file mtimes in `plans/` and `ralph/`. Disable with `DASHBOARD_CACHE=0`.

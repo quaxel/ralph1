@@ -77,6 +77,15 @@ Optional controls:
 - `AUTOPILOT_BRIEF="..."` as an alternative to CLI text.
 - `AUTOPILOT_PLAN_PAYLOAD_FILE="path/to/payload.json"` to test with a local planner payload instead of calling Codex.
 
+## Dashboard Start
+
+The web dashboard now includes a `New Project` panel where you can:
+
+1. Enter app name (optional),
+2. Paste a detailed brief,
+3. Start the prompt-first run,
+4. Track job status/logs live.
+
 ## Queue Rule
 
 Eligible features are ordered by:
