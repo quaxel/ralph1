@@ -41,13 +41,17 @@ npm run autopilot
 Autopilot flow:
 
 1. Selects the next eligible feature.
-2. Writes `CURRENT_PROMPT.md` and `plans/agents/<feature>/AGENTS.md`.
-3. Runs Codex non-interactively against the selected prompt.
-4. Runs `npm test` by default for verification.
+2. Resolves application project identity (`AUTOPILOT_APP_NAME` -> `plans/prd.json` -> selected feature).
+3. Creates/reuses a dedicated git repository under `projects/<app-slug>/`.
+4. Writes `CURRENT_PROMPT.md` and `plans/agents/<feature>/AGENTS.md`.
+5. Runs Codex non-interactively against the selected prompt.
+6. Runs `npm test` in the application repository by default for verification.
 
 Useful environment controls:
 
 - `AUTOPILOT_ITERATIONS` (default `1`): number of queue cycles to run.
+- `AUTOPILOT_APP_NAME=\"My App\"`: force project naming for app repo creation.
+- `AUTOPILOT_PROJECTS_DIR=\"projects\"`: base directory for per-app repositories.
 - `AUTOPILOT_VERIFY=0`: disable post-agent verification command.
 - `AUTOPILOT_VERIFY_CMD=\"npm test\"`: custom verification command.
 - `AUTOPILOT_AGENT_CMD=\"...\"`: custom agent command.

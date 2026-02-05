@@ -4,10 +4,9 @@ import { spawn } from "node:child_process";
 import { buildCodexPrompt } from "./codex-prompt.mjs";
 import { writeFeatureAgentsFile } from "./feature-agent-file.mjs";
 import { appendProgress, selectNextFeature } from "./feature-queue.mjs";
+import { ensureAppProjectRepo, resolveAppProjectContext } from "./app-project.mjs";
 
 const CURRENT_PROMPT_FILE = "CURRENT_PROMPT.md";
-const DEFAULT_AGENT_COMMAND =
-  'codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -C "$PWD" -';
 
 function readPositiveInt(value, fallbackValue) {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -24,13 +23,34 @@ function formatParseErrorSummary(parseErrors = []) {
   return parseErrors.map((item) => `${item.file}: ${item.message}`).join(" | ");
 }
 
+function shellQuote(value) {
+  const safeText = String(value ?? "");
+  return `'${safeText.replace(/'/g, `'"'"'`)}'`;
+}
+
+function buildDefaultAgentCommand(projectDir, rootDir) {
+  return [
+    "codex exec",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--skip-git-repo-check",
+    `-C ${shellQuote(projectDir)}`,
+    `--add-dir ${shellQuote(rootDir)}`,
+    "-"
+  ].join(" ");
+}
+
 function buildAutopilotPrompt(basePrompt, meta) {
   const instructionLines = [
     "You are running inside Ralph autopilot.",
     `Iteration: ${meta.iteration}/${meta.maxIterations}`,
+    `Application project: ${meta.projectName}`,
+    `Application repository path: ${meta.projectDir}`,
+    `Pipeline repository path: ${meta.pipelineRoot}`,
+    `Plan file to update: ${meta.planFilePath}`,
     "",
     "Hard requirements:",
     "- Implement only the pending stories listed below for the selected feature.",
+    "- Code changes for the app must be done inside the application repository path.",
     "- Update story completion fields (`passes` or `done`) in the source plan file when criteria are met.",
     "- Do not edit any `depends_on` field values.",
     "- Run relevant tests/checks after code changes.",
@@ -78,9 +98,9 @@ function runShellCommand(command, options = {}) {
 async function runAutopilot(rootDir) {
   const maxIterations = readPositiveInt(process.env.AUTOPILOT_ITERATIONS, 1);
   const verifyEnabled = process.env.AUTOPILOT_VERIFY !== "0";
-  const verifyCommand = process.env.AUTOPILOT_VERIFY_CMD ?? "npm test";
+  const verifyCommand = (process.env.AUTOPILOT_VERIFY_CMD ?? "npm test").trim();
   const dryRun = process.env.AUTOPILOT_DRY_RUN === "1";
-  const agentCommand = process.env.AUTOPILOT_AGENT_CMD ?? DEFAULT_AGENT_COMMAND;
+  const agentCommandOverride = (process.env.AUTOPILOT_AGENT_CMD ?? "").trim();
 
   for (let iteration = 1; iteration <= maxIterations; iteration += 1) {
     const result = await selectNextFeature({ rootDir });
@@ -104,6 +124,24 @@ async function runAutopilot(rootDir) {
       return;
     }
 
+    const projectContext = await resolveAppProjectContext({
+      rootDir,
+      selection: result.selection,
+      env: process.env
+    });
+
+    const projectSetup = await ensureAppProjectRepo({
+      rootDir,
+      projectName: projectContext.projectName,
+      projectDir: projectContext.projectDir,
+      runCommand: runShellCommand
+    });
+
+    await appendProgress(
+      rootDir,
+      `Autopilot iteration ${iteration}: app project ${projectSetup.initialized ? "initialized" : "reused"} at ${projectContext.projectDir}.`
+    );
+
     const prompt = buildCodexPrompt(result.selection);
     const promptPath = path.join(rootDir, CURRENT_PROMPT_FILE);
     await fs.writeFile(promptPath, `${prompt}\n`, "utf8");
@@ -115,7 +153,11 @@ async function runAutopilot(rootDir) {
 
     const autopilotPrompt = buildAutopilotPrompt(prompt, {
       iteration,
-      maxIterations
+      maxIterations,
+      projectName: projectContext.projectName,
+      projectDir: projectContext.projectDir,
+      pipelineRoot: rootDir,
+      planFilePath: path.join(rootDir, result.selection.relativePath)
     });
 
     if (dryRun) {
@@ -124,19 +166,19 @@ async function runAutopilot(rootDir) {
       continue;
     }
 
+    const effectiveAgentCommand =
+      agentCommandOverride || buildDefaultAgentCommand(projectContext.projectDir, rootDir);
+
     process.stdout.write(`[autopilot] running agent command for ${result.selection.featureName}\n`);
-    await runShellCommand(agentCommand, {
+    await runShellCommand(effectiveAgentCommand, {
       cwd: rootDir,
-      input: autopilotPrompt,
-      env: {
-        PWD: rootDir
-      }
+      input: autopilotPrompt
     });
     await appendProgress(rootDir, `Autopilot iteration ${iteration}: agent command completed.`);
 
-    if (verifyEnabled && verifyCommand.trim()) {
+    if (verifyEnabled && verifyCommand) {
       process.stdout.write(`[autopilot] running verify command: ${verifyCommand}\n`);
-      await runShellCommand(verifyCommand, { cwd: rootDir });
+      await runShellCommand(verifyCommand, { cwd: projectContext.projectDir });
       await appendProgress(rootDir, `Autopilot iteration ${iteration}: verify command passed (${verifyCommand}).`);
     }
   }
