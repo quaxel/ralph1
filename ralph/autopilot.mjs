@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { buildCodexPrompt } from "./codex-prompt.mjs";
 import { writeFeatureAgentsFile } from "./feature-agent-file.mjs";
 import { appendProgress, selectNextFeature } from "./feature-queue.mjs";
@@ -63,7 +64,7 @@ function buildAutopilotPrompt(basePrompt, meta) {
   return `${instructionLines.join("\n")}${basePrompt}\n`;
 }
 
-function runShellCommand(command, options = {}) {
+export function runShellCommand(command, options = {}) {
   const cwd = options.cwd ?? process.cwd();
   const input = options.input ?? "";
   const env = {
@@ -95,7 +96,7 @@ function runShellCommand(command, options = {}) {
   });
 }
 
-async function runAutopilot(rootDir) {
+export async function runAutopilot(rootDir = process.cwd()) {
   const maxIterations = readPositiveInt(process.env.AUTOPILOT_ITERATIONS, 1);
   const verifyEnabled = process.env.AUTOPILOT_VERIFY !== "0";
   const verifyCommand = (process.env.AUTOPILOT_VERIFY_CMD ?? "npm test").trim();
@@ -184,9 +185,18 @@ async function runAutopilot(rootDir) {
   }
 }
 
-runAutopilot(process.cwd()).catch(async (error) => {
-  const message = error && error.stack ? error.stack : String(error);
-  await appendProgress(process.cwd(), `ERROR: ${message}`);
-  process.stderr.write(`${message}\n`);
-  process.exitCode = 1;
-});
+function isMainModule() {
+  if (!process.argv[1]) {
+    return false;
+  }
+  return import.meta.url === pathToFileURL(process.argv[1]).href;
+}
+
+if (isMainModule()) {
+  runAutopilot(process.cwd()).catch(async (error) => {
+    const message = error && error.stack ? error.stack : String(error);
+    await appendProgress(process.cwd(), `ERROR: ${message}`);
+    process.stderr.write(`${message}\n`);
+    process.exitCode = 1;
+  });
+}

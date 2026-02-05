@@ -57,6 +57,26 @@ Useful environment controls:
 - `AUTOPILOT_AGENT_CMD=\"...\"`: custom agent command.
 - `AUTOPILOT_DRY_RUN=1`: skip agent execution and only perform selection/prompt generation.
 
+## Prompt-First Mode
+
+If you want to define only a detailed project prompt and let pipeline prepare plan files automatically:
+
+```sh
+cd /Users/muharremdedeoglu/Development/RalphPipeline
+npm run autopilot:brief -- "Build a B2B field-sales mobile app with offline sync, map-based check-ins, and role-based dashboards."
+```
+
+What this mode does:
+
+1. Generates `plans/prd.json` and `plans/backlog/*.json` from your prompt.
+2. Resets done/index state for a fresh project run.
+3. Starts autopilot and continues normal queue execution.
+
+Optional controls:
+
+- `AUTOPILOT_BRIEF="..."` as an alternative to CLI text.
+- `AUTOPILOT_PLAN_PAYLOAD_FILE="path/to/payload.json"` to test with a local planner payload instead of calling Codex.
+
 ## Queue Rule
 
 Eligible features are ordered by:
