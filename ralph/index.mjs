@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildCodexPrompt } from "./codex-prompt.mjs";
+import { writeFeatureAgentsFile } from "./feature-agent-file.mjs";
 import { appendProgress, selectNextFeature } from "./feature-queue.mjs";
 
 const CURRENT_PROMPT_FILE = "CURRENT_PROMPT.md";
@@ -24,9 +25,10 @@ async function runPipeline(rootDir) {
       const prompt = buildCodexPrompt(result.selection);
       const promptPath = path.join(rootDir, CURRENT_PROMPT_FILE);
       await fs.writeFile(promptPath, `${prompt}\n`, "utf8");
+      const agentsPath = await writeFeatureAgentsFile(rootDir, result.selection);
       await appendProgress(
         rootDir,
-        `Iteration ${iteration}: selected feature ${result.selection.featureName} (${result.selection.fileName}).`
+        `Iteration ${iteration}: selected feature ${result.selection.featureName} (${result.selection.fileName}); agents file: ${path.relative(rootDir, agentsPath)}.`
       );
       return;
     }

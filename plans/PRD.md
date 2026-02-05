@@ -51,3 +51,11 @@ Each done record includes:
 - `done_at`
 
 Dependency resolution checks both `plans/done/index.json` and existing `plans/done/*.json` files.
+
+## Feature AGENTS.md files
+
+When the queue selects a feature to run, it also writes:
+
+- `plans/agents/<feature-slug>/AGENTS.md`
+
+This file captures the active feature context (`feature`, source plan file, `feature_priority`, `depends_on`) and the execution rules for the agent.
