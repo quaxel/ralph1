@@ -1,0 +1,27 @@
+{
+  "feature": "Player movement with smooth lerp controls",
+  "feature_priority": 2,
+  "depends_on": [],
+  "stories": [
+    {
+      "id": "implement_lane_or_axis_movement",
+      "story": "As a player, I want left and right movement so I can avoid incoming obstacles.",
+      "acceptance_criteria": [
+        "Player cube moves left and right using ArrowLeft, ArrowRight, A, and D",
+        "Movement boundaries prevent leaving the playable ground",
+        "Input state resets correctly after key release"
+      ],
+      "passes": true
+    },
+    {
+      "id": "add_smooth_lerp_motion",
+      "story": "As a player, I want movement to feel smooth so gameplay looks polished.",
+      "acceptance_criteria": [
+        "Player position transitions with lerp toward target position",
+        "Motion remains stable across different frame rates",
+        "No visible jitter occurs during rapid direction changes"
+      ],
+      "passes": true
+    }
+  ]
+}

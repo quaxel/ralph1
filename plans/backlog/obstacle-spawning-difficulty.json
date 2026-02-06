@@ -1,0 +1,39 @@
+{
+  "feature": "Random obstacle spawning with progressive difficulty",
+  "feature_priority": 3,
+  "depends_on": [
+    "player_movement_input"
+  ],
+  "stories": [
+    {
+      "id": "spawn_randomized_obstacles",
+      "story": "As a player, I want unpredictable obstacles so each run feels different.",
+      "acceptance_criteria": [
+        "Obstacles spawn at random horizontal positions ahead of the player",
+        "Obstacles move toward the player each frame",
+        "Old obstacles are removed when out of bounds"
+      ],
+      "passes": false
+    },
+    {
+      "id": "scale_difficulty_over_time",
+      "story": "As a player, I want the game to become harder over time so high scores are meaningful.",
+      "acceptance_criteria": [
+        "Obstacle speed increases gradually during a run",
+        "Spawn interval decreases or obstacle density increases over time",
+        "Difficulty tuning avoids immediate unfair collisions"
+      ],
+      "passes": false
+    },
+    {
+      "id": "add_basic_obstacle_animation",
+      "story": "As a player, I want animated obstacles so the world feels alive.",
+      "acceptance_criteria": [
+        "Obstacles include simple rotation or bounce animation",
+        "Animation runs within the main render loop",
+        "Animations do not break collision calculations"
+      ],
+      "passes": false
+    }
+  ]
+}

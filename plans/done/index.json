@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "done_feature_name": "Player movement with smooth lerp controls",
+    "original_filename": "player-movement-input.json",
+    "done_at": "2026-02-05T23:44:41.678Z"
+  }
+]

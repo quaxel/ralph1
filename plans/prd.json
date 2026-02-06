@@ -1,36 +1,48 @@
 {
-  "feature": "Mobile Foundation",
-  "feature_priority": 100,
+  "feature": "Core single-file Three.js game foundation",
+  "feature_priority": 1,
+  "depends_on": [],
   "stories": [
     {
-      "id": "MOB-FOUND-001",
-      "story": "React Native (Expo + TypeScript) tabanli mobil uygulama iskeletini kur.",
+      "id": "create_single_html_shell",
+      "story": "As a player, I want the game to load from one HTML file so it is easy to open and deploy on mobile browsers.",
       "acceptance_criteria": [
-        "Proje `app/`, `src/`, `assets/` yapisiyla duzenli bir klasor mimarisine sahip olur.",
-        "TypeScript strict ayarlari acik olur ve ilk build hatasiz calisir.",
-        "Gelisim ortami icin README adimlari net sekilde yazilir."
+        "A single HTML file contains all game code and UI markup",
+        "Three.js latest stable build is loaded from a CDN",
+        "No external framework dependencies are required"
       ],
-      "passes": false
+      "passes": true
     },
     {
-      "id": "MOB-FOUND-002",
-      "story": "Ortak app config altyapisini olustur.",
+      "id": "initialize_scene_camera_renderer",
+      "story": "As a player, I want a complete 3D scene so gameplay is visible and responsive on phone and desktop screens.",
       "acceptance_criteria": [
-        "Environment bazli config yapisi tanimlanir (dev/staging/prod).",
-        "API base URL, feature flag ve analytics anahtarlarini yoneten tek config modulu bulunur.",
-        "Config yoksa fail-safe default davranis tanimlanir."
+        "Scene, perspective camera, and renderer are initialized in an init function",
+        "Ambient and directional lights are visible",
+        "Ground plane is rendered and fills the running area",
+        "Resize handling updates camera aspect and renderer size"
       ],
-      "passes": false
+      "passes": true
     },
     {
-      "id": "MOB-FOUND-003",
-      "story": "Temel kalite araclarini ekle (lint, format, test).",
+      "id": "define_game_loop_structure",
+      "story": "As a developer, I want clean function-based architecture so the game is readable and maintainable.",
       "acceptance_criteria": [
-        "ESLint, Prettier ve unit test altyapisi calisir halde olur.",
-        "Tek komutla lint + test smoke check yapilabilir.",
-        "CI'da kullanilacak script adlari package.json icinde tanimli olur."
+        "Code is split into clear functions such as init, animate, spawnObstacle, detectCollision, restartGame",
+        "Main animation loop uses requestAnimationFrame",
+        "Code includes beginner-friendly comments on core systems"
       ],
-      "passes": false
+      "passes": true
+    },
+    {
+      "id": "prepare_mobile_first_controls_layer",
+      "story": "As a mobile player, I want reliable movement input so I can dodge obstacles without latency.",
+      "acceptance_criteria": [
+        "Keyboard controls support Arrow keys and A/D",
+        "Input system is designed to support touch actions in the same movement pipeline",
+        "Movement updates are frame-based and smooth"
+      ],
+      "passes": true
     }
   ]
 }

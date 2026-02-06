@@ -1,0 +1,29 @@
+{
+  "feature": "Real-time scoring and HTML overlay UI",
+  "feature_priority": 5,
+  "depends_on": [
+    "collision_game_over_restart"
+  ],
+  "stories": [
+    {
+      "id": "display_live_score",
+      "story": "As a player, I want a visible score counter so I can track my run performance.",
+      "acceptance_criteria": [
+        "Score increases continuously over survival time",
+        "Current score is rendered in an HTML overlay",
+        "Score resets to zero on restart"
+      ],
+      "passes": false
+    },
+    {
+      "id": "show_game_over_prompt",
+      "story": "As a player, I want a clear game-over message so I know how to restart.",
+      "acceptance_criteria": [
+        "Game-over text appears only when the run ends",
+        "Restart instruction is visible and readable on mobile screens",
+        "Overlay text does not block essential gameplay view during active runs"
+      ],
+      "passes": false
+    }
+  ]
+}

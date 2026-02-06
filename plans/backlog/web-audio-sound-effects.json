@@ -1,0 +1,30 @@
+{
+  "feature": "Basic sound effects using Web Audio API",
+  "feature_priority": 6,
+  "depends_on": [
+    "collision_game_over_restart",
+    "scoring_and_overlay_ui"
+  ],
+  "stories": [
+    {
+      "id": "initialize_audio_context_safely",
+      "story": "As a player, I want sound to start reliably so audio works across modern browsers.",
+      "acceptance_criteria": [
+        "AudioContext is created or resumed after user interaction",
+        "No uncaught audio permission errors appear in console",
+        "Game remains playable if audio initialization fails"
+      ],
+      "passes": false
+    },
+    {
+      "id": "add_gameplay_sfx_events",
+      "story": "As a player, I want lightweight sound feedback so actions feel responsive.",
+      "acceptance_criteria": [
+        "At least one sound plays on collision or game over",
+        "Optional short cue plays on restart or score milestone",
+        "Volume is balanced and non-distorting on mobile speakers"
+      ],
+      "passes": false
+    }
+  ]
+}

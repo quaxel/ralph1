@@ -1,0 +1,40 @@
+{
+  "feature": "Collision detection, game over flow, and restart",
+  "feature_priority": 4,
+  "depends_on": [
+    "player_movement_input",
+    "obstacle_spawning_difficulty"
+  ],
+  "stories": [
+    {
+      "id": "detect_player_obstacle_collision",
+      "story": "As a player, I want accurate collision checks so outcomes feel fair.",
+      "acceptance_criteria": [
+        "Collision detection runs each frame between player and active obstacles",
+        "Collision method is consistent with object geometry or bounds",
+        "False positives and false negatives are minimized in playtesting"
+      ],
+      "passes": false
+    },
+    {
+      "id": "trigger_game_over_state",
+      "story": "As a player, I want the run to stop on collision so the game has clear rules.",
+      "acceptance_criteria": [
+        "On collision, gameplay updates stop and game state changes to game over",
+        "Game over UI message is shown immediately",
+        "Score growth stops when game over is active"
+      ],
+      "passes": false
+    },
+    {
+      "id": "implement_restart_action",
+      "story": "As a player, I want to restart quickly so I can attempt a new high score.",
+      "acceptance_criteria": [
+        "Restart input resets player, obstacles, score, and difficulty values",
+        "UI returns to active gameplay view after restart",
+        "Multiple restarts work without memory leaks or duplicate loops"
+      ],
+      "passes": false
+    }
+  ]
+}

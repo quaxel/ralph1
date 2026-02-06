@@ -1,0 +1,43 @@
+{
+  "feature": "Visual polish, performance tuning, and mobile delivery readiness",
+  "feature_priority": 7,
+  "depends_on": [
+    "player_movement_input",
+    "obstacle_spawning_difficulty",
+    "collision_game_over_restart",
+    "scoring_and_overlay_ui",
+    "web_audio_sound_effects"
+  ],
+  "stories": [
+    {
+      "id": "apply_colorful_materials_lighting_tuning",
+      "story": "As a player, I want a simple but polished visual style so the game feels complete.",
+      "acceptance_criteria": [
+        "Player, obstacles, and ground use distinct colorful materials",
+        "Ambient and directional lighting are tuned for clarity",
+        "Visual contrast supports quick obstacle recognition"
+      ],
+      "passes": false
+    },
+    {
+      "id": "optimize_for_mobile_frame_stability",
+      "story": "As a mobile player, I want stable performance so controls stay responsive.",
+      "acceptance_criteria": [
+        "Renderer pixel ratio is capped to a reasonable value",
+        "Obstacle cleanup prevents unbounded object growth",
+        "Gameplay remains smooth under typical mobile browser conditions"
+      ],
+      "passes": false
+    },
+    {
+      "id": "run_end_to_end_playtest_checklist",
+      "story": "As a developer, I want a release checklist so all required features are verified before handoff.",
+      "acceptance_criteria": [
+        "Checklist confirms controls, collision, score, game over, restart, audio, and difficulty ramp",
+        "Single HTML file runs without build tools",
+        "No blocking console errors remain after a full play session"
+      ],
+      "passes": false
+    }
+  ]
+}
